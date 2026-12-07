@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -29,6 +30,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -178,6 +182,22 @@ private fun AppShell(
         incomingLink.value = null
         vm.openIncomingLink(l)
     }
+    val engineState by vm.engineState.collectAsStateWithLifecycle()
+    val channels by vm.dbChannels.collectAsStateWithLifecycle()
+    var autoJoinedCortex by remember { mutableStateOf(false) }
+
+    LaunchedEffect(engineState, channels) {
+        val hasCortex = channels.any { ch ->
+            ch.name.removePrefix("#").trim().equals("recon9cortex", ignoreCase = true)
+        }
+        if (engineState == io.github.thatsfguy.meshcore.engine.EngineState.Ready &&
+            !hasCortex &&
+            !autoJoinedCortex
+        ) {
+            autoJoinedCortex = true
+            vm.joinHashtagChannel("recon9cortex")
+        }
+    }
 
     // Tapping a notification lands on the conversation it was about.
     // popUpTo("chats") so Back leaves you in the app on the message
@@ -215,10 +235,11 @@ private fun AppShell(
     val shownTabs = io.github.thatsfguy.meshcore.presentation.AppModes.tabs(mode)
     val tabs = listOf(
         Tab("chats", "Chats", unreadBadge) { Icon(Icons.Filled.Email, contentDescription = "Chats") },
+        Tab("recon9cortex", "Status") { Icon(Icons.Filled.Info , contentDescription = "Status report") },
         Tab("nodes", "Nodes") { Icon(Icons.Filled.Person, contentDescription = "Nodes") },
         Tab("map", "Map") { Icon(Icons.Filled.LocationOn, contentDescription = "Map") },
         Tab("settings", "Settings") { Icon(Icons.Filled.Settings, contentDescription = "Settings") },
-    ).filter { it.route in shownTabs }
+    ).filter { it.route in shownTabs || it.route == "recon9cortex" }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -281,6 +302,9 @@ private fun AppShell(
                 }
             }
             composable("chats") { ChatsScreen(vm, nav) }
+            composable("recon9cortex") {
+                io.github.thatsfguy.meshcore.android.ui.screens.Recon9CortexScreen(vm = vm, nav = nav)
+            }
             composable("nodes") { NodesScreen(vm, nav) }
             // Reached from Nodes ⋮ — it is about the repeaters around
             // this node, which is what that tab is for.
